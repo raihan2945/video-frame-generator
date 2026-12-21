@@ -5,7 +5,6 @@ import {
   AUDIO_TRACKS,
   DEFAULT_TRACK_ID,
   PRESET_TRACK_IDS,
-  decodeAudioFile,
   loadAudioUrl,
   type PresetTrackId,
 } from "@/lib/audio";
@@ -33,16 +32,14 @@ import {
   EqualizerIcon,
   ImageIcon,
   MoveIcon,
-  MusicIcon,
   PauseIcon,
   PlayIcon,
   Spinner,
-  UploadIcon,
   VideoIcon,
 } from "./icons";
 import { PhotoEditor } from "./photo-editor";
 
-type TrackId = PresetTrackId | "custom";
+type TrackId = PresetTrackId;
 
 export default function FrameStudio() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -63,7 +60,6 @@ export default function FrameStudio() {
   const [styleId, setStyleId] = useState<FrameStyleId>(DEFAULT_FRAME_ID);
   const [overlays, setOverlays] = useState<Partial<Record<FrameStyleId, HTMLImageElement>>>({});
   const [trackId, setTrackId] = useState<TrackId>(DEFAULT_TRACK_ID);
-  const [customAudio, setCustomAudio] = useState<{ buffer: AudioBuffer; name: string } | null>(null);
   const [durations, setDurations] = useState<Partial<Record<TrackId, number>>>({});
   const [loadingTrack, setLoadingTrack] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -136,17 +132,10 @@ export default function FrameStudio() {
     }
   }, [loadPreset]);
 
-  /** The buffer for a track id (default: the selected one), or a buffer as-is. */
+  /** The buffer for a track id (default: the selected one). */
   const getTrack = useCallback(
-    (which: TrackId | AudioBuffer = trackId): Promise<AudioBuffer> => {
-      if (which instanceof AudioBuffer) return Promise.resolve(which);
-      if (which === "custom") {
-        if (customAudio) return Promise.resolve(customAudio.buffer);
-        which = DEFAULT_TRACK_ID;
-      }
-      return loadPreset(which);
-    },
-    [trackId, customAudio, loadPreset],
+    (which: TrackId = trackId): Promise<AudioBuffer> => loadPreset(which),
+    [trackId, loadPreset],
   );
 
   const stopPreview = useCallback(() => {
@@ -162,7 +151,7 @@ export default function FrameStudio() {
   }, []);
 
   const startPreview = useCallback(
-    async (which?: TrackId | AudioBuffer) => {
+    async (which?: TrackId) => {
       stopPreview();
       const token = previewTokenRef.current;
       const ctx = getAudioCtx();
@@ -265,24 +254,6 @@ export default function FrameStudio() {
     }
   };
 
-  const handleAudio = async (file: File) => {
-    if (!file.type.startsWith("audio/")) {
-      setMessage("That file is not an audio file.");
-      return;
-    }
-    try {
-      const buffer = await decodeAudioFile(getAudioCtx(), file);
-      setCustomAudio({ buffer, name: file.name.replace(/\.[^.]+$/, "") });
-      setDurations((prev) => ({ ...prev, custom: buffer.duration }));
-      setTrackId("custom");
-      setMessage(null);
-      clearResult();
-      void startPreview(buffer);
-    } catch {
-      setMessage("Could not read that audio file. Try an MP3, M4A or WAV file.");
-    }
-  };
-
   /** Tapping a track selects and plays it; tapping the playing one pauses. */
   const tapTrack = (id: TrackId) => {
     if (id === trackId && (playing || loadingTrack)) {
@@ -292,7 +263,7 @@ export default function FrameStudio() {
     if (id !== trackId) clearResult();
     setTrackId(id);
     setMessage(null);
-    void startPreview(id === "custom" && customAudio ? customAudio.buffer : id);
+    void startPreview(id);
   };
 
   const selectFrame = (id: FrameStyleId) => {
@@ -301,11 +272,8 @@ export default function FrameStudio() {
     clearResult();
   };
 
-  const trackOptions: { id: TrackId; label: string; custom?: boolean }[] = [
-    ...PRESET_TRACK_IDS.map((id) => ({ id, label: AUDIO_TRACKS[id].label })),
-    ...(customAudio ? [{ id: "custom" as const, label: customAudio.name, custom: true }] : []),
-  ];
-  const trackLabel = trackOptions.find((o) => o.id === trackId)?.label ?? "";
+  const trackOptions = PRESET_TRACK_IDS.map((id) => ({ id, label: AUDIO_TRACKS[id].label }));
+  const trackLabel = AUDIO_TRACKS[trackId].label;
   const selectedDuration = durations[trackId];
 
   const handleDrop = (e: React.DragEvent) => {
@@ -313,17 +281,12 @@ export default function FrameStudio() {
     setDragging(false);
     if (busy) return;
     const file = e.dataTransfer.files[0];
-    if (!file) return;
-    if (file.type.startsWith("audio/")) void handleAudio(file);
-    else void handlePhoto(file);
+    if (file) void handlePhoto(file);
   };
 
-  // Unlock audio on the tap that opens a file picker, so playback can start
-  // as soon as the file is chosen.
-  const primeAudio = () => void getAudioCtx().resume();
-
   const choosePhoto = () => {
-    primeAudio();
+    // Unlock audio on this tap, so music can start as soon as the photo is chosen.
+    void getAudioCtx().resume();
     photoInputRef.current?.click();
   };
 
@@ -593,7 +556,6 @@ export default function FrameStudio() {
                       </span>
                       <span className="block text-[13px] tabular-nums text-zinc-500">
                         {[
-                          opt.custom ? "Your music" : null,
                           duration !== undefined ? formatDuration(duration) : "Loading…",
                           isPlaying ? "Playing" : null,
                         ]
@@ -613,30 +575,6 @@ export default function FrameStudio() {
                   </button>
                 );
               })}
-              <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-zinc-300 p-2.5 pr-4 text-left transition active:scale-[0.99] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-emerald-500 dark:border-zinc-700">
-                <input
-                  type="file"
-                  accept="audio/*"
-                  disabled={busy}
-                  className="sr-only"
-                  onClick={primeAudio}
-                  onChange={(e) => {
-                    const file = e.currentTarget.files?.[0];
-                    e.currentTarget.value = "";
-                    if (file) void handleAudio(file);
-                  }}
-                />
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-zinc-500">
-                  <UploadIcon />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-semibold">
-                    {customAudio ? "Use different music" : "Upload your own"}
-                  </span>
-                  <span className="block text-[13px] text-zinc-500">MP3, M4A or WAV</span>
-                </span>
-                <MusicIcon className="h-4 w-4 text-zinc-400" />
-              </label>
             </div>
             <p className="text-[13px] text-zinc-500">
               The video is as long as the music you pick.
