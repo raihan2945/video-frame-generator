@@ -5,9 +5,12 @@ import { createDefaultTrack, decodeAudioFile } from "@/lib/audio";
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
+  DEFAULT_FRAME_ID,
+  FRAME_IDS,
   FRAME_STYLES,
   VIDEO_DURATION,
   drawScene,
+  windowBox,
   type FrameStyleId,
 } from "@/lib/frame-renderer";
 import { exportVideo } from "@/lib/video-export";
@@ -30,7 +33,8 @@ export default function FrameStudio() {
   const resultUrlRef = useRef<string | null>(null);
 
   const [image, setImage] = useState<ImageBitmap | null>(null);
-  const [styleId, setStyleId] = useState<FrameStyleId>("walnut");
+  const [styleId, setStyleId] = useState<FrameStyleId>(DEFAULT_FRAME_ID);
+  const [overlays, setOverlays] = useState<Partial<Record<FrameStyleId, HTMLImageElement>>>({});
   const [customAudio, setCustomAudio] = useState<AudioBuffer | null>(null);
   const [audioName, setAudioName] = useState(DEFAULT_TRACK_NAME);
   const [playing, setPlaying] = useState(false);
@@ -40,6 +44,28 @@ export default function FrameStudio() {
   const [dragging, setDragging] = useState(false);
 
   const recording = exportState.status === "recording";
+  const overlay = overlays[styleId] ?? null;
+
+  // ---------- frame artwork ----------
+
+  useEffect(() => {
+    let cancelled = false;
+    for (const id of FRAME_IDS) {
+      const img = new Image();
+      img.src = FRAME_STYLES[id].src;
+      img
+        .decode()
+        .then(() => {
+          if (!cancelled) setOverlays((prev) => ({ ...prev, [id]: img }));
+        })
+        .catch(() => {
+          if (!cancelled) setMessage(`Could not load the "${FRAME_STYLES[id].label}" frame.`);
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // ---------- audio ----------
 
@@ -100,8 +126,8 @@ export default function FrameStudio() {
   useEffect(() => {
     if (playing || recording) return;
     const ctx = canvasRef.current?.getContext("2d");
-    if (ctx) drawScene(ctx, { image, styleId, time: 0 });
-  }, [image, styleId, playing, recording]);
+    if (ctx) drawScene(ctx, { image, overlay, styleId, time: 0 });
+  }, [image, overlay, styleId, playing, recording]);
 
   // Animated preview in sync with the music
   useEffect(() => {
@@ -113,12 +139,12 @@ export default function FrameStudio() {
     const loop = () => {
       const startedAt = previewRef.current?.startedAt ?? audioCtx.currentTime;
       const t = (audioCtx.currentTime - startedAt) % VIDEO_DURATION;
-      drawScene(ctx, { image, styleId, time: t });
+      drawScene(ctx, { image, overlay, styleId, time: t });
       raf = requestAnimationFrame(loop);
     };
     loop();
     return () => cancelAnimationFrame(raf);
-  }, [playing, image, styleId]);
+  }, [playing, image, overlay, styleId]);
 
   // Clean up audio, export and object URLs on unmount
   useEffect(() => {
@@ -197,7 +223,7 @@ export default function FrameStudio() {
   const handleExport = async () => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx || !image) return;
+    if (!canvas || !ctx || !image || !overlay) return;
 
     stopPreview();
     clearResult();
@@ -210,7 +236,7 @@ export default function FrameStudio() {
       const audio = await getTrack();
       const { blob, extension } = await exportVideo({
         canvas,
-        render: (time) => drawScene(ctx, { image, styleId, time, fade: true }),
+        render: (time) => drawScene(ctx, { image, overlay, styleId, time, fade: true }),
         audioCtx: getAudioCtx(),
         audio,
         duration: VIDEO_DURATION,
@@ -293,9 +319,10 @@ export default function FrameStudio() {
         </Panel>
 
         <Panel step={2} title="Frame">
-          <div className="grid grid-cols-3 gap-2">
-            {(Object.keys(FRAME_STYLES) as FrameStyleId[]).map((id) => {
+          <div className="grid grid-cols-2 gap-2">
+            {FRAME_IDS.map((id) => {
               const s = FRAME_STYLES[id];
+              const box = windowBox(s.window);
               const active = id === styleId;
               return (
                 <button
@@ -314,12 +341,21 @@ export default function FrameStudio() {
                   }`}
                 >
                   <span
-                    className="h-10 w-8 rounded-sm p-1 shadow-sm"
-                    style={{ background: `linear-gradient(135deg, ${s.moulding.join(", ")})` }}
+                    className="relative block aspect-square w-full overflow-hidden rounded-md shadow-sm"
+                    style={{ background: s.background }}
                   >
-                    <span className="block h-full w-full p-1" style={{ background: s.mat }}>
-                      <span className="block h-full w-full bg-zinc-300" />
-                    </span>
+                    <span
+                      className={`absolute bg-zinc-300 ${s.window.shape === "circle" ? "rounded-full" : ""}`}
+                      style={{
+                        left: `${box.x * 100}%`,
+                        top: `${box.y * 100}%`,
+                        width: `${box.w * 100}%`,
+                        height: `${box.h * 100}%`,
+                      }}
+                    />
+                    {/* Same file the canvas uses, so it is only downloaded once. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={s.src} alt="" className="absolute inset-0 h-full w-full" />
                   </span>
                   {s.label}
                 </button>
@@ -391,7 +427,7 @@ export default function FrameStudio() {
           ) : (
             <button
               type="button"
-              disabled={!image}
+              disabled={!image || !overlay}
               onClick={handleExport}
               className="rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-40"
             >
