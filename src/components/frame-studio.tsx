@@ -21,7 +21,12 @@ import {
   type PhotoTransform,
 } from "@/lib/frame-renderer";
 import { exportVideo } from "@/lib/video-export";
-import { ExportDialog, formatDuration, type ExportState } from "./export-dialog";
+import {
+  ExportDialog,
+  ImageResultDialog,
+  formatDuration,
+  type ExportState,
+} from "./export-dialog";
 import {
   CheckIcon,
   EqualizerIcon,
@@ -64,6 +69,8 @@ export default function FrameStudio() {
   const [message, setMessage] = useState<string | null>(null);
   const [exportState, setExportState] = useState<ExportState>({ status: "idle" });
   const [exportOpen, setExportOpen] = useState(false);
+  const [imageResult, setImageResult] = useState<{ url: string; file: File } | null>(null);
+  const [savingImage, setSavingImage] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [transform, setTransform] = useState<PhotoTransform>(DEFAULT_TRANSFORM);
@@ -382,6 +389,35 @@ export default function FrameStudio() {
     }
   };
 
+  /** A still of the framed photo, as it looks in the preview (no fade or zoom). */
+  const handleImageExport = async () => {
+    if (!image || !overlay || savingImage) return;
+    setSavingImage(true);
+    setMessage(null);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = CANVAS_WIDTH;
+      canvas.height = CANVAS_HEIGHT;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("no canvas");
+      drawScene(ctx, { image, overlay, styleId, transform, time: 0, duration: 1 });
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("no blob");
+      const file = new File([blob], "framed-photo.png", { type: "image/png" });
+      setImageResult({ url: URL.createObjectURL(file), file });
+      navigator.vibrate?.(40);
+    } catch {
+      setMessage("Could not create the image.");
+    } finally {
+      setSavingImage(false);
+    }
+  };
+
+  const closeImageResult = () => {
+    if (imageResult) URL.revokeObjectURL(imageResult.url);
+    setImageResult(null);
+  };
+
   // ---------- UI ----------
 
   const ready = !!image && !!overlay;
@@ -608,7 +644,18 @@ export default function FrameStudio() {
 
           {/* Create — a bar pinned to the bottom on phones, inline on desktop. */}
           <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/70 bg-white/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-lg lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none dark:border-zinc-800/70 dark:bg-zinc-950/90 lg:dark:bg-transparent">
-            <div className="mx-auto flex max-w-6xl flex-col gap-1.5">
+            <div className="mx-auto flex max-w-6xl gap-2.5 [&>*:last-child]:flex-1">
+              {image && (
+                <button
+                  type="button"
+                  disabled={!ready || busy || savingImage}
+                  onClick={handleImageExport}
+                  className="flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-4 text-base font-semibold text-zinc-900 ring-1 ring-zinc-300 transition active:scale-[0.98] disabled:opacity-50 dark:bg-zinc-900 dark:text-white dark:ring-zinc-700"
+                >
+                  {savingImage ? <Spinner /> : <ImageIcon className="h-5 w-5" />}
+                  Image
+                </button>
+              )}
               {!image ? (
                 <button
                   type="button"
@@ -670,6 +717,14 @@ export default function FrameStudio() {
               clearResult();
             }
           }}
+        />
+      )}
+
+      {imageResult && (
+        <ImageResultDialog
+          url={imageResult.url}
+          file={imageResult.file}
+          onClose={closeImageResult}
         />
       )}
 

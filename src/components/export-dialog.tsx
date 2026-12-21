@@ -196,20 +196,45 @@ function Progress({ state }: { state: ExportState }) {
   );
 }
 
+/** Bottom sheet with a finished still image, with Save and Share. */
+export function ImageResultDialog({
+  url,
+  file,
+  onClose,
+}: {
+  url: string;
+  file: File;
+  onClose: () => void;
+}) {
+  return (
+    <Modal variant="sheet" onClose={onClose} labelledBy="export-title">
+      <div className="flex flex-col gap-5 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
+        <div className="mx-auto h-1.5 w-10 rounded-full bg-zinc-300 sm:hidden dark:bg-zinc-700" aria-hidden />
+        <Result url={url} file={file} onClose={onClose} />
+      </div>
+    </Modal>
+  );
+}
+
 function Result({ url, file, onClose }: { url: string; file: File; onClose: () => void }) {
   const [canShare] = useState(
     () => typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [file] }),
   );
   const [shareError, setShareError] = useState<string | null>(null);
   const extension = file.name.split(".").pop();
+  const kind = file.type.startsWith("image/") ? "image" : "video";
+  const size =
+    file.size < 1024 * 1024
+      ? `${Math.max(1, Math.round(file.size / 1024))} KB`
+      : `${(file.size / 1024 / 1024).toFixed(1)} MB`;
 
   const share = async () => {
     setShareError(null);
     try {
-      await navigator.share({ files: [file], title: "My framed video" });
+      await navigator.share({ files: [file], title: `My framed ${kind}` });
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) {
-        setShareError("Sharing didn't work here. Use Save video instead.");
+        setShareError(`Sharing didn't work here. Use Save ${kind} instead.`);
       }
     }
   };
@@ -222,21 +247,30 @@ function Result({ url, file, onClose }: { url: string; file: File; onClose: () =
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white">
               <CheckIcon className="h-3.5 w-3.5" />
             </span>
-            Your video is ready
+            Your {kind} is ready
           </h2>
           <p className="mt-0.5 text-sm text-zinc-500">
-            {extension?.toUpperCase()} · {(file.size / 1024 / 1024).toFixed(1)} MB
+            {extension?.toUpperCase()} · {size}
           </p>
         </div>
         <CloseButton onClick={onClose} />
       </div>
-      <video
-        src={url}
-        controls
-        playsInline
-        autoPlay
-        className="mx-auto aspect-square w-full max-w-sm rounded-2xl bg-black"
-      />
+      {kind === "image" ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a local blob URL
+        <img
+          src={url}
+          alt="Your framed photo"
+          className="mx-auto aspect-square w-full max-w-sm rounded-2xl bg-zinc-100 object-contain dark:bg-zinc-800"
+        />
+      ) : (
+        <video
+          src={url}
+          controls
+          playsInline
+          autoPlay
+          className="mx-auto aspect-square w-full max-w-sm rounded-2xl bg-black"
+        />
+      )}
       <div className={`grid gap-3 ${canShare ? "grid-cols-2" : "grid-cols-1"}`}>
         <a
           href={url}
@@ -244,7 +278,7 @@ function Result({ url, file, onClose }: { url: string; file: File; onClose: () =
           className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-[15px] font-semibold text-white transition active:scale-[0.98]"
         >
           <DownloadIcon />
-          Save video
+          Save {kind}
         </a>
         {canShare && (
           <button
