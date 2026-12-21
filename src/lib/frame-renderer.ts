@@ -6,6 +6,7 @@
  * photo window. The photo is drawn into that window first, then the overlay
  * is drawn on top so the frame artwork covers the photo's edges.
  */
+import { withBasePath } from "./base-path";
 
 export const CANVAS_WIDTH = 1080;
 export const CANVAS_HEIGHT = 1080; // square, to match the frame artwork
@@ -31,25 +32,25 @@ interface FrameStyle {
 export const FRAME_STYLES = {
   "green-circle": {
     label: "Green circle",
-    src: "/frames/green-circle.png",
+    src: withBasePath("/frames/green-circle.png"),
     window: { shape: "circle", cx: 622, cy: 623, r: 592 },
     background: "#eef5ea",
   },
   "green-classic": {
     label: "Green classic",
-    src: "/frames/green-classic.png",
+    src: withBasePath("/frames/green-classic.png"),
     window: { shape: "rect", x: 40, y: 278, w: 1172, h: 777 },
     background: "#ffffff",
   },
   "blue-classic": {
     label: "Blue classic",
-    src: "/frames/blue-classic.png",
+    src: withBasePath("/frames/blue-classic.png"),
     window: { shape: "rect", x: 46, y: 279, w: 1162, h: 781 },
     background: "#ffffff",
   },
   "blue-circle": {
     label: "Blue circle",
-    src: "/frames/blue-circle.png",
+    src: withBasePath("/frames/blue-circle.png"),
     window: { shape: "circle", cx: 624, cy: 623, r: 604 },
     background: "#f1f3fb",
   },

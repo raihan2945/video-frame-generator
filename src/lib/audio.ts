@@ -3,10 +3,11 @@
  *
  * The built-in tracks live in /public/audios. Users can also upload their own.
  */
+import { withBasePath } from "./base-path";
 
 export const AUDIO_TRACKS = {
-  short: { label: "Short version", src: "/audios/audio short.mp3" },
-  full: { label: "Full version", src: "/audios/audio full.mp3" },
+  short: { label: "Short version", src: withBasePath("/audios/audio short.mp3") },
+  full: { label: "Full version", src: withBasePath("/audios/audio full.mp3") },
 } as const;
 
 export type PresetTrackId = keyof typeof AUDIO_TRACKS;
