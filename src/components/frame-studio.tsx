@@ -29,6 +29,7 @@ import {
 } from "./export-dialog";
 import {
   CheckIcon,
+  DownloadIcon,
   EqualizerIcon,
   ImageIcon,
   MoveIcon,
@@ -640,6 +641,14 @@ export default function FrameStudio() {
             <p className="text-[13px] text-zinc-500">
               The video is as long as the music you pick.
             </p>
+            <a
+              href={encodeURI(AUDIO_TRACKS.full.src)}
+              download="Full version.mp3"
+              className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-white px-4 text-[15px] font-semibold text-emerald-700 ring-1 ring-zinc-200 transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-zinc-900 dark:text-emerald-400 dark:ring-zinc-800"
+            >
+              <DownloadIcon className="h-4 w-4" />
+              Download full version (MP3)
+            </a>
           </Step>
 
           {/* Create — a bar pinned to the bottom on phones, inline on desktop. */}
